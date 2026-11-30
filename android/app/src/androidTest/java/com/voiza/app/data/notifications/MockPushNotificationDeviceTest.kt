@@ -211,6 +211,8 @@ class MockPushNotificationDeviceTest {
         connection.readTimeout = 5_000
         try {
             assertEquals("CI bridge did not accept the transport-drop request", 200, connection.responseCode)
+            val dropped = connection.inputStream.bufferedReader().use { it.readText() }
+            assertTrue("CI bridge did not find an active authenticated socket: $dropped", dropped.contains("\\\"disconnected\\\":1"))
         } finally {
             connection.disconnect()
         }
