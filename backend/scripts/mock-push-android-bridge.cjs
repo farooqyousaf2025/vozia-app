@@ -16,7 +16,12 @@ const httpServer = http.createServer((req, res) => {
   }
   if (req.url === '/drop-transport') {
     const sockets = [...io.sockets.sockets.values()];
-    sockets.forEach((socket) => socket.conn.close());
+    sockets.forEach((socket) => {
+      // Destroy the underlying transport socket so the Android client observes an
+      // Engine.IO transport failure and exercises its normal reconnection policy.
+      socket.conn.transport.socket?.destroy?.();
+      socket.conn.transport.close();
+    });
     res.writeHead(200, { 'content-type': 'application/json' });
     return res.end(JSON.stringify({ disconnected: sockets.length }));
   }
@@ -32,14 +37,18 @@ io.use((socket, next) => {
 });
 io.on('connection', (socket) => {
   connectionCount += 1;
-  const firstConnection = connectionCount === 1;
   socket.emit('push:mock', {
-    title: firstConnection ? 'Android socket mock push integration' : 'Android socket reconnect mock push',
-    body: firstConnection
-      ? 'Received through VoizaSocketClient and posted by VoizaNotifier'
-      : `Received after authenticated Socket.IO reconnect #${connectionCount}`,
+    title: 'Android socket mock push integration',
+    body: 'Received through VoizaSocketClient and posted by VoizaNotifier',
     data: { type: 'integration_test', source: 'ci_socket_bridge', connection: String(connectionCount) },
   });
+  if (connectionCount > 1) {
+    socket.emit('push:mock', {
+      title: 'Android socket reconnect mock push',
+      body: `Received after authenticated Socket.IO reconnect #${connectionCount}`,
+      data: { type: 'integration_test', source: 'ci_socket_bridge', connection: String(connectionCount) },
+    });
+  }
 });
 
 httpServer.listen(PORT, '0.0.0.0', () => {
